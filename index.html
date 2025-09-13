@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Galaxy Stopwatch</title>
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: Arial, sans-serif;
+  background: black;
+}
+
+#stopwatch {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 320px;
+  background: rgba(0,0,0,0.6);
+  border-radius: 20px;
+  padding: 20px;
+  text-align: center;
+  color: #0ff;
+  cursor: grab;
+  box-shadow: 0 0 30px #0ff;
+}
+
+#digital {
+  font-size: 2em;
+  margin-bottom: 15px;
+  text-shadow: 0 0 10px #0ff;
+}
+
+button {
+  padding: 10px 20px;
+  margin: 5px;
+  font-size: 1em;
+  border-radius: 10px;
+  border: none;
+  cursor: pointer;
+  background: #0ff;
+  color: black;
+  transition: 0.2s;
+}
+button:hover {
+  background: #00cfff;
+}
+
+.laps {
+  max-height: 150px;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+
+.laps ul {
+  padding-left: 20px;
+}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r152/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.14.1/gsap.min.js"></script>
+</head>
+<body>
+
+<div id="stopwatch">
+  <div id="digital">00:00:00.00</div>
+  <div class="controls">
+    <button id="start">Start</button>
+    <button id="stop">Stop</button>
+    <button id="reset">Reset</button>
+    <button id="lap">Lap</button>
+  </div>
+  <div class="laps">
+    <ul id="lapsList"></ul>
+  </div>
+</div>
+
+<audio id="beep" src="https://www.soundjay.com/buttons/sounds/beep-07.mp3"></audio>
+
+<script>
+// -------------------- Stopwatch Logic --------------------
+let startTime, elapsedTime = 0, timerInterval;
+let laps = [];
+const digital = document.getElementById("digital");
+const lapsList = document.getElementById("lapsList");
+const beep = document.getElementById("beep");
+
+function formatTime(time) {
+  const hours = Math.floor(time / 3600000);
+  const minutes = Math.floor((time % 3600000) / 60000);
+  const seconds = Math.floor((time % 60000) / 1000);
+  const milliseconds = Math.floor((time % 1000) / 10);
+  return `${hours.toString().padStart(2,'0')}:${minutes.toString().padStart(2,'0')}:${seconds.toString().padStart(2,'0')}.${milliseconds.toString().padStart(2,'0')}`;
+}
+
+function updateTime() {
+  elapsedTime = Date.now() - startTime;
+  digital.textContent = formatTime(elapsedTime);
+}
+
+document.getElementById("start").addEventListener("click", () => {
+  startTime = Date.now() - elapsedTime;
+  timerInterval = setInterval(updateTime, 10);
+  beep.play();
+  gsap.to('#digital', {scale:1.2, duration:0.2, yoyo:true, repeat:1});
+});
+
+document.getElementById("stop").addEventListener("click", () => {
+  clearInterval(timerInterval);
+  beep.play();
+});
+
+document.getElementById("reset").addEventListener("click", () => {
+  clearInterval(timerInterval);
+  elapsedTime = 0;
+  laps = [];
+  digital.textContent = "00:00:00.00";
+  lapsList.innerHTML = "";
+  beep.play();
+});
+
+document.getElementById("lap").addEventListener("click", () => {
+  laps.push(elapsedTime);
+  const li = document.createElement("li");
+  li.textContent = `Lap ${laps.length}: ${formatTime(elapsedTime)}`;
+  lapsList.appendChild(li);
+  beep.play();
+  gsap.from(li, {x:-100, opacity:0, duration:0.5, ease:"power2.out"});
+});
+
+// -------------------- Drag & Drop --------------------
+const stopwatch = document.getElementById("stopwatch");
+stopwatch.onmousedown = function(event) {
+  let shiftX = event.clientX - stopwatch.getBoundingClientRect().left;
+  let shiftY = event.clientY - stopwatch.getBoundingClientRect().top;
+
+  function moveAt(pageX, pageY) {
+    stopwatch.style.left = pageX - shiftX + 'px';
+    stopwatch.style.top = pageY - shiftY + 'px';
+  }
+
+  function onMouseMove(event) {
+    moveAt(event.pageX, event.pageY);
+  }
+
+  document.addEventListener('mousemove', onMouseMove);
+  stopwatch.onmouseup = function() {
+    document.removeEventListener('mousemove', onMouseMove);
+    stopwatch.onmouseup = null;
+  };
+};
+stopwatch.ondragstart = () => false;
+
+// -------------------- Three.js Galaxy Background --------------------
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(75, window.innerWidth/window.innerHeight, 0.1, 1000);
+const renderer = new THREE.WebGLRenderer();
+renderer.setSize(window.innerWidth, window.innerHeight);
+document.body.appendChild(renderer.domElement);
+
+camera.position.z = 5;
+
+// Galaxy particles
+const particlesCount = 5000;
+const positions = new Float32Array(particlesCount * 3);
+for(let i=0; i<particlesCount*3; i++) {
+  positions[i] = (Math.random()-0.5) * 50;
+}
+
+const geometry = new THREE.BufferGeometry();
+geometry.setAttribute('position', new THREE.BufferAttribute(positions,3));
+const material = new THREE.PointsMaterial({color:0x0ff, size:0.05});
+const galaxy = new THREE.Points(geometry, material);
+scene.add(galaxy);
+
+// Animate galaxy
+function animate() {
+  requestAnimationFrame(animate);
+  galaxy.rotation.y += 0.0005;
+  galaxy.rotation.x += 0.0002;
+  renderer.render(scene, camera);
+}
+animate();
+
+// Responsive
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
